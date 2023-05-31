@@ -104,7 +104,7 @@ await Printing.directPrintPdf(
 
 Some Flutter plugins can use native printer API using Escape commands to draw basic text and bitmap images to thermal printers. This allows printing using a network, USB, or Bluetooth printer.
 
-As an example, `flutter_esc_pos_utils` can print bitmap images loaded from the plugin `image`:
+As an example, `flutter_pos_printer_platform` can print bitmap images loaded from the plugin `image`:
 
 In your `pubspec.yaml` add:
 
@@ -113,8 +113,7 @@ dependencies:
   pdf:
   printing:
   image:
-  flutter_esc_pos_utils:
-  flutter_esc_pos_network:
+  flutter_pos_printer_platform:
 ```
 
 Generate the PDF document:
@@ -144,17 +143,20 @@ Future<Uint8List> _generateTicket() async {
 Next step is to connect to the printer. Then we raster the pages to bitmap images and print them one by one:
 
 ```dart
-Future<void> printTicket() async {
-  final printer = PrinterNetworkManager('192.168.0.123');
-  final res = await printer.connect();
+var printerManager = PrinterManager.instance;
 
-  if (res != PosPrintResult.success) {
+Future _printTicket() async {
+  
+  var connectedTCP = await printerManager.connect(type: PrinterType.network, model: TcpPrinterInput(ipAddress: '192.168.0.123'));
+  if (!connectedTCP) {
     throw Exception('Unable to connect to the printer');
   }
 
-  final profile = await CapabilityProfile.load();
+  final profile = await CapabilityProfile.load();      
   final generator = Generator(PaperSize.mm80, profile);
-  var ticket = <int>[];
+
+  var pdfDoc = await _generateTicket();
+  List<int> bytes = [];
 
   await for (var page
       in Printing.raster(await _generateTicket(), dpi: dpi)) {
@@ -164,12 +166,6 @@ Future<void> printTicket() async {
     ticket += generator.cut();
   }
 
-  printer.printTicket(ticket);
-  printer.disconnect();
+  printerManager.send(type: PrinterType.network, bytes: ticket);
 }
 ```
-
-`Printing.raster` gets a `dpi` parameter to generate the proper bitmap dimensions according to the chosen paper size.
-It returns an asynchronous stream of bitmap pages we can loop through using the `await for` structure.
-
-203 dpi is usually the high-density setting used on 80 millimeters of thermal printers. This has to be adjusted depending on the printer model.
